@@ -2,9 +2,11 @@
 <html lang="vi">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Ambient 3D — PC Web Bluetooth Control</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Ambient 3D — BLE Control (PC & Mobile)</title>
   <style>
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -14,49 +16,51 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 20px;
-      box-sizing: border-box;
+      padding: 16px;
     }
     .panel {
       width: 100%;
       max-width: 440px;
-      background: rgba(20, 26, 40, 0.88);
+      background: rgba(20, 26, 40, 0.9);
       border: 1px solid #2b3857;
-      border-radius: 20px;
-      padding: 24px;
+      border-radius: 22px;
+      padding: 22px 18px;
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
     }
-    h1 { margin: 0 0 6px; font-size: 22px; text-align: center; }
-    .sub { text-align: center; color: #8c9bb8; font-size: 13px; margin-bottom: 18px; }
+    h1 { margin: 0 0 6px; font-size: 21px; text-align: center; }
+    .sub { text-align: center; color: #8c9bb8; font-size: 12.5px; margin-bottom: 16px; line-height: 1.4; }
     .btn-connect {
       width: 100%;
-      padding: 14px;
+      padding: 16px;
       border: none;
-      border-radius: 14px;
+      border-radius: 15px;
       background: linear-gradient(135deg, #00c6ff, #0072ff);
       color: #fff;
       font-weight: 700;
-      font-size: 15px;
+      font-size: 16px;
       cursor: pointer;
-      transition: .18s;
+      transition: .16s;
     }
+    .btn-connect:active { transform: scale(0.98); }
     .btn-connect.connected { background: linear-gradient(135deg, #00d27a, #009e5a); }
-    .status { text-align: center; font-size: 13px; color: #7ce8ff; min-height: 20px; margin: 10px 0 14px; }
+    .status { text-align: center; font-size: 13px; color: #7ce8ff; min-height: 20px; margin: 10px 0 12px; }
     .sec { font-size: 11px; letter-spacing: 1px; color: #7aa2f7; font-weight: 700; margin: 14px 0 8px; }
     .grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
     .row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .nav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
     .card {
       background: #1a2234;
       border: 2px solid #2a3550;
-      border-radius: 13px;
-      padding: 14px;
+      border-radius: 14px;
+      padding: 16px 10px;
       text-align: center;
       font-weight: 700;
+      font-size: 15px;
       cursor: pointer;
-      transition: .16s;
+      transition: .14s;
       user-select: none;
     }
-    .card:hover { border-color: #4f6ca8; }
+    .card:active { transform: scale(0.97); }
     .card.act {
       background: #143347;
       border-color: #00d4ff;
@@ -64,19 +68,42 @@
       box-shadow: 0 0 16px rgba(0, 212, 255, 0.25);
     }
     .disabled { opacity: 0.45; pointer-events: none; }
+    .hint {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(255, 193, 7, 0.1);
+      border: 1px solid rgba(255, 193, 7, 0.3);
+      color: #ffd666;
+      font-size: 12px;
+      line-height: 1.45;
+      display: none;
+    }
   </style>
 </head>
 <body>
   <div class="panel">
     <h1>Ambient 3D — BLE Control</h1>
-    <div class="sub">Mo bang Chrome hoac Edge tren PC Windows (khong can doi Wi-Fi)</div>
+    <div class="sub">PC (Chrome/Edge) · Android (Chrome) · iPhone (app Bluefy)</div>
 
     <button id="btnConn" class="btn-connect" onclick="toggleConnect()">
       Ket noi Bluetooth (Ambient-3D)
     </button>
     <div id="status" class="status">Chua ket noi</div>
+    <div id="noBleHint" class="hint">
+      Trinh duyet nay chua ho tro Web Bluetooth:<br/>
+      • <b>iPhone:</b> Tai app <b>Bluefy</b> (Web BLE Browser) hoac dung <b>nRF Connect / LightBlue</b> ket noi <b>Ambient-3D</b> va gui lenh <code>0</code>, <code>1</code>, <code>2</code>.<br/>
+      • <b>Android:</b> Mo bang <b>Chrome</b> qua HTTPS (hoac dung app <b>nRF Connect</b>).<br/>
+      • <b>Nhanh nhat tren dien thoai:</b> Ket noi Wi-Fi <b>Ambient-3D</b> (12345678) → mo <b>http://192.168.4.1</b>.
+    </div>
 
     <div id="controls" class="disabled">
+      <div class="sec">CHUYEN NHANH</div>
+      <div class="nav">
+        <div class="card" onclick="sendCmd('PREV')">← Canh truoc</div>
+        <div class="card" onclick="sendCmd('NEXT')">Canh tiep →</div>
+      </div>
+
       <div class="sec">CHON CANH HIEN THI</div>
       <div class="grid">
         <div class="card" id="s0" onclick="sendCmd('S0')">Ho ca Koi tuong tac</div>
@@ -104,6 +131,10 @@
     let bleDevice = null;
     let bleChar = null;
     let curState = { scene: 0, bright: 2, auto: 0 };
+
+    if (!navigator.bluetooth) {
+      document.getElementById('noBleHint').style.display = 'block';
+    }
 
     function renderState(d) {
       curState = d;
@@ -141,7 +172,8 @@
         return;
       }
       if (!navigator.bluetooth) {
-        document.getElementById('status').innerText = 'Hay mo file nay bang Chrome hoac Edge!';
+        document.getElementById('noBleHint').style.display = 'block';
+        document.getElementById('status').innerText = 'Trinh duyet chua ho tro Web BLE!';
         return;
       }
       try {
