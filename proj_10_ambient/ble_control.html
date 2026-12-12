@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ambient 3D — PC Web Bluetooth Control</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top, #182235, #0a0e16 70%);
+      color: #fff;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      box-sizing: border-box;
+    }
+    .panel {
+      width: 100%;
+      max-width: 440px;
+      background: rgba(20, 26, 40, 0.88);
+      border: 1px solid #2b3857;
+      border-radius: 20px;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+    h1 { margin: 0 0 6px; font-size: 22px; text-align: center; }
+    .sub { text-align: center; color: #8c9bb8; font-size: 13px; margin-bottom: 18px; }
+    .btn-connect {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #00c6ff, #0072ff);
+      color: #fff;
+      font-weight: 700;
+      font-size: 15px;
+      cursor: pointer;
+      transition: .18s;
+    }
+    .btn-connect.connected { background: linear-gradient(135deg, #00d27a, #009e5a); }
+    .status { text-align: center; font-size: 13px; color: #7ce8ff; min-height: 20px; margin: 10px 0 14px; }
+    .sec { font-size: 11px; letter-spacing: 1px; color: #7aa2f7; font-weight: 700; margin: 14px 0 8px; }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    .row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .card {
+      background: #1a2234;
+      border: 2px solid #2a3550;
+      border-radius: 13px;
+      padding: 14px;
+      text-align: center;
+      font-weight: 700;
+      cursor: pointer;
+      transition: .16s;
+      user-select: none;
+    }
+    .card:hover { border-color: #4f6ca8; }
+    .card.act {
+      background: #143347;
+      border-color: #00d4ff;
+      color: #7ce8ff;
+      box-shadow: 0 0 16px rgba(0, 212, 255, 0.25);
+    }
+    .disabled { opacity: 0.45; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <div class="panel">
+    <h1>Ambient 3D — BLE Control</h1>
+    <div class="sub">Mo bang Chrome hoac Edge tren PC Windows (khong can doi Wi-Fi)</div>
+
+    <button id="btnConn" class="btn-connect" onclick="toggleConnect()">
+      Ket noi Bluetooth (Ambient-3D)
+    </button>
+    <div id="status" class="status">Chua ket noi</div>
+
+    <div id="controls" class="disabled">
+      <div class="sec">CHON CANH HIEN THI</div>
+      <div class="grid">
+        <div class="card" id="s0" onclick="sendCmd('S0')">Ho ca Koi tuong tac</div>
+        <div class="card" id="s1" onclick="sendCmd('S1')">Lo suoi am ap</div>
+        <div class="card" id="s2" onclick="sendCmd('S2')">Den Lava thu gian</div>
+      </div>
+
+      <div class="sec">DO SANG MAN HINH</div>
+      <div class="row">
+        <div class="card" id="b0" onclick="sendCmd('B0')">25%</div>
+        <div class="card" id="b1" onclick="sendCmd('B1')">50%</div>
+        <div class="card" id="b2" onclick="sendCmd('B2')">75%</div>
+        <div class="card" id="b3" onclick="sendCmd('B3')">100%</div>
+      </div>
+
+      <div class="sec">TU DONG CHUYEN CANH (20 GIAY)</div>
+      <div class="card" id="auto" onclick="toggleAuto()">AUTO: OFF</div>
+    </div>
+  </div>
+
+  <script>
+    const SERVICE_UUID = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
+    const CHAR_UUID    = 'beb5483e-36e1-4688-b7f5-ea07361b26a8';
+
+    let bleDevice = null;
+    let bleChar = null;
+    let curState = { scene: 0, bright: 2, auto: 0 };
+
+    function renderState(d) {
+      curState = d;
+      for (let i = 0; i < 3; i++) {
+        document.getElementById('s' + i).className = 'card' + (d.scene === i ? ' act' : '');
+      }
+      for (let i = 0; i < 4; i++) {
+        document.getElementById('b' + i).className = 'card' + (d.bright === i ? ' act' : '');
+      }
+      const a = document.getElementById('auto');
+      a.className = 'card' + (d.auto ? ' act' : '');
+      a.innerText = d.auto ? 'AUTO: ON (20s)' : 'AUTO: OFF';
+    }
+
+    function setConnectedUI(ok) {
+      const btn = document.getElementById('btnConn');
+      const ctrl = document.getElementById('controls');
+      if (ok) {
+        btn.classList.add('connected');
+        btn.innerText = 'Da ket noi Ambient-3D (Bam de ngat)';
+        ctrl.classList.remove('disabled');
+        document.getElementById('status').innerText = 'San sang dieu khien qua BLE!';
+      } else {
+        btn.classList.remove('connected');
+        btn.innerText = 'Ket noi Bluetooth (Ambient-3D)';
+        ctrl.classList.add('disabled');
+        document.getElementById('status').innerText = 'Da ngat ket noi';
+      }
+    }
+
+    async function toggleConnect() {
+      if (bleDevice && bleDevice.gatt.connected) {
+        bleDevice.gatt.disconnect();
+        setConnectedUI(false);
+        return;
+      }
+      if (!navigator.bluetooth) {
+        document.getElementById('status').innerText = 'Hay mo file nay bang Chrome hoac Edge!';
+        return;
+      }
+      try {
+        document.getElementById('status').innerText = 'Dang tim Ambient-3D...';
+        bleDevice = await navigator.bluetooth.requestDevice({
+          filters: [{ name: 'Ambient-3D' }],
+          optionalServices: [SERVICE_UUID]
+        });
+        bleDevice.addEventListener('gattserverdisconnected', () => setConnectedUI(false));
+        const server = await bleDevice.gatt.connect();
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        bleChar = await service.getCharacteristic(CHAR_UUID);
+
+        await bleChar.startNotifications();
+        bleChar.addEventListener('characteristicvaluechanged', (ev) => {
+          const txt = new TextDecoder().decode(ev.target.value);
+          try { renderState(JSON.parse(txt)); } catch {}
+        });
+
+        const initVal = await bleChar.readValue();
+        try { renderState(JSON.parse(new TextDecoder().decode(initVal))); } catch {}
+        setConnectedUI(true);
+      } catch (e) {
+        document.getElementById('status').innerText = 'Loi: ' + e.message;
+      }
+    }
+
+    async function sendCmd(cmd) {
+      if (!bleChar) return;
+      try {
+        await bleChar.writeValue(new TextEncoder().encode(cmd));
+      } catch (e) {
+        document.getElementById('status').innerText = 'Loi gui lenh: ' + e.message;
+      }
+    }
+
+    function toggleAuto() {
+      sendCmd(curState.auto ? 'A0' : 'A1');
+    }
+  </script>
+</body>
+</html>

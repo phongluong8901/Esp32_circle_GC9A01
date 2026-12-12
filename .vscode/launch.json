@@ -8,8 +8,8 @@
       "args": [],
       "stopAtEntry": false,
       "externalConsole": true,
-      "cwd": "d:/A_HackerBasic/All_projects/Embbeded/esp32-circle/proj_1/src",
-      "program": "d:/A_HackerBasic/All_projects/Embbeded/esp32-circle/proj_1/src/build/Debug/outDebug",
+      "cwd": "d:/A_HackerBasic/All_projects/Embbeded/esp32-circle/proj_10_ambient/src",
+      "program": "d:/A_HackerBasic/All_projects/Embbeded/esp32-circle/proj_10_ambient/src/build/Debug/outDebug",
       "MIMode": "gdb",
       "miDebuggerPath": "gdb",
       "setupCommands": [
